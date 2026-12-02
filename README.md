@@ -1,180 +1,173 @@
-# NLP Disaster Tweet Classification
+# Disaster Tweet Classification
 
-This project aims to classify tweets related to disasters using Natural Language Processing (NLP) techniques. The dataset contains tweets labeled as either disaster-related (1) or not (0). 
+Classifies tweets as being about a real disaster (1) or not (0), using the
+Kaggle competition [Natural Language Processing with Disaster Tweets](https://www.kaggle.com/competitions/nlp-getting-started).
+The main notebook fine-tunes BERT in PyTorch with class-weighted loss and
+then picks a decision threshold from a precision-recall trade-off.
 
-## 📂 Dataset
+## Contents
 
-The dataset consists of:
-- **Text:** Raw tweets from various sources.
-- **Target:** Binary label indicating whether a tweet is disaster-related (1) or not (0).
+| Notebook | What it does |
+|---|---|
+| [01_bert_finetuning_pytorch.ipynb](notebooks/01_bert_finetuning_pytorch.ipynb) | Cleans tweets, fine-tunes `bert-base-uncased` with Hugging Face transformers and a PyTorch training loop, weights the loss by class frequency, searches decision thresholds from 0.50 to 0.90, and writes a Kaggle submission file. |
+| [02_keras_distilbert_and_tfidf_smote.ipynb](notebooks/02_keras_distilbert_and_tfidf_smote.ipynb) | Earlier exploration built on the Keras NLP starter notebook: data exploration and cleaning, a DistilBERT classifier from Keras NLP, and TF-IDF features balanced with SMOTE. |
 
-## 🔧 Preprocessing
+## Data
 
-To prepare the data, the following steps were applied:
-1. **Tokenization:** Splitting text into words.
-2. **Lowercasing:** Converting text to lowercase.
-3. **Removing Stopwords & Punctuation:** Eliminating unnecessary words and symbols.
-4. **Lemmatization:** Converting words to their root forms.
-5. **Vectorization:** Transforming text into numerical representations using TF-IDF or Word Embeddings.
+The training set has 7,613 labelled tweets and the test set 3,263 unlabelled
+tweets. Each row has an id, an optional keyword, an optional location, the
+tweet text and, for training rows, the target label. About 43% of training
+tweets are labelled as disasters, which is why notebook 01 weights the loss
+(class weights 0.878 for non-disaster and 1.161 for disaster).
 
-## 🏗️ Model Training
+The data is not stored in this repository, because Kaggle's rules do not
+allow it to be redistributed. Download it with the script below.
 
-Several machine learning and deep learning models were explored:
-- Logistic Regression
-- Support Vector Machines (SVM)
-- Random Forest
-- LSTM (Long Short-Term Memory)
-- BERT (Bidirectional Encoder Representations from Transformers)
+## Method (notebook 01)
 
-## 📊 Evaluation
+1. **Cleaning.** Remove links, HTML tags and non-letter characters, then
+   lowercase.
+2. **Split.** 80% training, 20% validation, fixed random seed (42).
+3. **Tokenisation.** `bert-base-uncased` tokenizer, maximum 128 tokens.
+4. **Model.** `BertForSequenceClassification` with two labels.
+5. **Training.** 3 epochs, batch size 16, AdamW at a learning rate of 5e-5
+   with a linear schedule, cross-entropy loss with class weights.
+6. **Threshold search.** Instead of the default 0.5 cut-off on the
+   predicted probability, test thresholds from 0.50 to 0.90 and keep the one
+   with the best F1.
 
-Models were evaluated using:
-- **Accuracy**
-- **Precision, Recall, F1-score**
-- **Confusion Matrix**
+## Results (notebook 01, validation set of 1,523 tweets)
 
-## 🚀 Future Improvements
+Validation accuracy by epoch: 0.790, 0.806, 0.804.
 
-- Experimenting with transformer-based models like **RoBERTa** and **DistilBERT**.
-- Implementing **hyperparameter tuning** for better performance.
-- Using **data augmentation** techniques to improve classification on minority samples.
+| Threshold | Precision | Recall | F1 |
+|---|---|---|---|
+| 0.50 | 0.754 | 0.803 | 0.778 |
+| 0.60 | 0.781 | 0.792 | 0.787 |
+| 0.70 | 0.807 | 0.772 | 0.789 |
+| **0.75** | **0.828** | **0.764** | **0.795** |
+| 0.80 | 0.836 | 0.747 | 0.789 |
+| 0.90 | 0.870 | 0.720 | 0.788 |
 
-## 📌 How to Run
+Raising the threshold from 0.50 to 0.75 trades about 4 points of recall for
+7 points of precision and gives the best F1 (0.795). The predictions in the
+submission file use 0.75.
 
-1. **Install dependencies**  
-   Run the following command to install the required Python libraries:
-   ```bash
-   pip install -r requirements.txt
+**Caveat.** The threshold was chosen on the same validation set it is
+reported on, so 0.795 is slightly optimistic. A cleaner setup would pick the
+threshold on a separate slice of the training data, or by cross-validation.
 
-### 2️⃣ Load and Prepare the Dataset
-Upload the dataset to your Google Drive if using Colab. Otherwise, ensure the dataset is in your working directory.
+## Setup
 
-```python
-import pandas as pd
+### Requirements
 
-# Load the dataset
-file_path = 'train.csv'  # Adjust the path if needed
-data = pd.read_csv(file_path)
+- Python 3.10 or newer
+- About 2 GB of free disk space for the model weights
+- A GPU is optional. On a CPU, one epoch of BERT training takes about 50
+  minutes (measured in the original run). On a free Colab GPU it takes a few
+  minutes.
+- A Kaggle account, to download the data
 
-# Inspect the dataset
-print(data.head())
-print(data.info())
+### 1. Get the code
+
+```bash
+git clone https://github.com/ugochi-okafor/nlp-disaster-tweet-classification.git
+cd nlp-disaster-tweet-classification
 ```
 
-### 3️⃣ Preprocess the Data
-Clean the text by removing links, special characters, and unnecessary spaces.
+### 2. Create a virtual environment
 
-```python
-import re
-from transformers import BertTokenizer
+macOS or Linux:
 
-# Function to clean the text data
-def clean_text(text):
-    text = re.sub(r'http\S+', '', text)  # Remove links
-    text = re.sub(r'<.*?>', '', text)  # Remove HTML tags
-    text = re.sub(r'[^a-zA-Z\s]', '', text)  # Remove special characters
-    text = text.lower().strip()  # Convert to lowercase
-    return text
-
-# Apply cleaning to the 'text' column
-data['text'] = data['text'].apply(clean_text)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-### 4️⃣ Tokenization using BERT
-Use Hugging Face's tokenizer to convert text into tokenized inputs.
+Windows (PowerShell):
 
-```python
-tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
-
-def tokenize(text):
-    return tokenizer(text, padding="max_length", truncation=True, return_tensors="pt")
-
-data['tokenized'] = data['text'].apply(tokenize)
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-### 5️⃣ Train the Model
-Fine-tune a pre-trained BERT model.
+For notebook 02, also run `pip install -r requirements-keras.txt`. TensorFlow
+and PyTorch in one environment can be large, so a second environment for
+notebook 02 is a reasonable choice.
 
-```python
-from transformers import BertForSequenceClassification, Trainer, TrainingArguments
-from sklearn.model_selection import train_test_split
-import torch
+### 3. Download the data
 
-# Split the data
-train_texts, val_texts, train_labels, val_labels = train_test_split(
-    data['tokenized'].tolist(), data['target'].tolist(), test_size=0.2
-)
+1. Sign in to Kaggle, open the [competition page](https://www.kaggle.com/competitions/nlp-getting-started)
+   and accept the rules.
+2. Go to Kaggle > Settings > API > Create New Token. This downloads
+   `kaggle.json`.
+3. Move it into place:
+   - macOS or Linux: `mkdir -p ~/.kaggle && mv ~/Downloads/kaggle.json ~/.kaggle/ && chmod 600 ~/.kaggle/kaggle.json`
+   - Windows: move it to `C:\Users\<your name>\.kaggle\kaggle.json`
+4. Run:
 
-# Convert to tensor dataset
-train_dataset = torch.utils.data.TensorDataset(torch.tensor(train_texts), torch.tensor(train_labels))
-val_dataset = torch.utils.data.TensorDataset(torch.tensor(val_texts), torch.tensor(val_labels))
-
-# Load BERT model
-model = BertForSequenceClassification.from_pretrained('bert-base-uncased', num_labels=2)
-
-# Define training arguments
-training_args = TrainingArguments(
-    output_dir="./results",
-    num_train_epochs=3,
-    per_device_train_batch_size=8,
-    per_device_eval_batch_size=8,
-    evaluation_strategy="epoch",
-    save_strategy="epoch",
-)
-
-# Define trainer
-trainer = Trainer(
-    model=model,
-    args=training_args,
-    train_dataset=train_dataset,
-    eval_dataset=val_dataset,
-)
-
-# Train the model
-trainer.train()
+```bash
+bash scripts/download_data.sh
 ```
 
-### 6️⃣ Evaluate the Model
-Check model performance using validation data.
+This puts `train.csv`, `test.csv` and `sample_submission.csv` in `data/`.
+Without the Kaggle tool, download the zip from the competition's Data tab and
+unzip it into `data/`.
 
-```python
-trainer.evaluate()
+### 4. Run the notebooks
+
+```bash
+jupyter notebook notebooks/
 ```
 
-### 7️⃣ Save the Model
-Save the trained model for later use.
+Open `01_bert_finetuning_pytorch.ipynb` and run the cells in order. Each
+notebook reads its data from `DATA_DIR = 'data'`, set in the cell near the
+top. Run the notebooks from the repository root, or change `DATA_DIR` to the
+full path of your data folder.
 
-```python
-model.save_pretrained("saved_model")
-tokenizer.save_pretrained("saved_model")
+### Running on Google Colab
+
+1. Open the notebook in Colab (File > Upload notebook).
+2. Turn on a GPU: Runtime > Change runtime type > T4 GPU.
+3. Upload the three CSV files into a folder called `data` in the Colab file
+   panel, or mount Google Drive and set `DATA_DIR` to the Drive folder that
+   holds them.
+
+### Outputs
+
+- `bert_disaster_tweet_model_1/`: the fine-tuned model, saved by notebook 01
+- `submission1.csv`: Kaggle submission file with `id` and `target`
+
+Both are ignored by git (see `.gitignore`), so trained weights are never
+pushed by accident.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `FileNotFoundError: data/train.csv` | Run the download script, or set `DATA_DIR` to where the files are. |
+| `401 Unauthorized` from the Kaggle tool | Accept the competition rules on Kaggle, and check `kaggle.json` is in `~/.kaggle/`. |
+| Training is very slow | Use a GPU (Colab works), or lower `num_epochs` to 1 to test the pipeline. |
+| `CUDA out of memory` | Lower the batch size from 16 to 8 in the training cell. |
+| Warning about `HF_TOKEN` | Safe to ignore. The model downloads without a token. |
+
+## Repository layout
+
+```
+notebooks/
+  01_bert_finetuning_pytorch.ipynb
+  02_keras_distilbert_and_tfidf_smote.ipynb
+scripts/
+  download_data.sh
+data/                  CSV files go here (not tracked)
+requirements.txt       notebook 01
+requirements-keras.txt notebook 02
 ```
 
-### 8️⃣ Load the Model for Testing
-To test new tweets, load the saved model:
+## License
 
-```python
-from transformers import pipeline
-
-classifier = pipeline("text-classification", model="saved_model", tokenizer="saved_model")
-
-# Example Prediction
-example_tweet = "Earthquake hits California, many people displaced."
-print(classifier(example_tweet))
-```
-
-### 9️⃣ Make Predictions on Test Data
-Load test dataset and make predictions.
-
-```python
-test_data = pd.read_csv("test.csv")
-test_data["cleaned_text"] = test_data["text"].apply(clean_text)
-
-# Run predictions
-predictions = [classifier(tweet)[0]['label'] for tweet in test_data["cleaned_text"]]
-
-# Save predictions
-test_data["predictions"] = predictions
-test_data.to_csv("submission.csv", index=False)
-```
-
-
+MIT
